@@ -60,7 +60,7 @@ S.append(Paragraph(
     f"leaves our capital untouched. A 25% fall takes the CET1 ratio to {p(st[-0.25]['cet1_b31'])}, a drop of "
     f"{(h['cet1_b31']-st[-0.25]['cet1_b31'])*1e4:.0f}bp; under the current rules the same fall costs {(h['cet1_crr']-st[-0.25]['cet1_crr'])*1e4:.0f}bp. "
     f"Our capital plan assumes a smooth response to house prices, and from January that assumption is wrong.", body))
-S.append(Image(str(OUT / "chart_house_price_stress.png"), width=108*mm, height=55.5*mm))
+S.append(Image(str(OUT / "chart_house_price_stress.png"), width=100*mm, height=55.6*mm))
 
 S.append(Paragraph("Should we apply for internal models?", head))
 S.append(Paragraph(

@@ -168,49 +168,61 @@ def main():
 
 
 def charts(seg, band, floor, stress):
-    plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
-    navy, teal, grey = "#1f3a5f", "#2a9d8f", "#9aa5b1"
+    plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
+                         "axes.grid": True, "axes.grid.axis": "y", "grid.color": "#e6e9ed", "axes.axisbelow": True})
+    navy, teal, grey, red = "#1f3a5f", "#2a9d8f", "#9aa5b1", "#c8553d"
+    pct = lambda v, _: f"{v:.0%}"
 
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    s = seg.drop(index="Total")
-    x = np.arange(len(s) + 1)
-    names = list(s.index) + ["Whole book"]
-    a = list(s.rw_crr) + [seg.loc["Total", "rw_crr"]]
-    b = list(s.rw_b31) + [seg.loc["Total", "rw_b31"]]
-    ax.bar(x - 0.2, a, 0.4, color=grey, label="UK CRR (2026)")
-    ax.bar(x + 0.2, b, 0.4, color=navy, label="Basel 3.1 (2027)")
+    def finish(fig, ax, title, name, ncol=2):
+        # Title on top, legend on its own line under the title, so nothing covers the data.
+        fig.suptitle(title, x=0.01, ha="left", weight="bold", fontsize=11.5)
+        ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=ncol, borderaxespad=0.2)
+        fig.tight_layout(rect=(0, 0, 1, 0.94)); fig.savefig(OUT / name, dpi=170); plt.close(fig)
+
+    order = ["Owner-occupied", "Buy-to-let, small landlord", "Buy-to-let, portfolio landlord"]
+    fig, ax = plt.subplots(figsize=(7.2, 4))
+    names = order + ["Whole book"]
+    a = [seg.loc[n, "rw_crr"] for n in order] + [seg.loc["Total", "rw_crr"]]
+    b = [seg.loc[n, "rw_b31"] for n in order] + [seg.loc["Total", "rw_b31"]]
+    x = np.arange(len(names))
+    ax.bar(x - 0.2, a, 0.38, color=grey, label="UK CRR (to 31 Dec 2026)")
+    ax.bar(x + 0.2, b, 0.38, color=navy, label="Basel 3.1 (from 1 Jan 2027)")
     for xi, (u, v) in enumerate(zip(a, b)):
-        ax.text(xi - 0.2, u + 0.005, f"{u:.1%}", ha="center"); ax.text(xi + 0.2, v + 0.005, f"{v:.1%}", ha="center")
-    ax.set_xticks(x, [n.replace(", ", ",\n") for n in names]); ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
-    ax.set_ylabel("Average risk weight"); ax.legend(frameon=False); ax.set_title("Average risk weight by borrower type", loc="left", weight="bold")
-    fig.tight_layout(); fig.savefig(OUT / "chart_risk_weight_by_segment.png", dpi=160); plt.close(fig)
+        ax.text(xi - 0.2, u + 0.006, f"{u:.1%}", ha="center", fontsize=9)
+        ax.text(xi + 0.2, v + 0.006, f"{v:.1%}", ha="center", fontsize=9, weight="bold")
+    ax.set_xticks(x, ["Owner-occupied", "Buy-to-let,\nsmall landlord", "Buy-to-let,\nportfolio landlord", "Whole book"])
+    ax.yaxis.set_major_formatter(pct); ax.set_ylim(0, 0.45); ax.set_ylabel("Average risk weight")
+    finish(fig, ax, "Average risk weight by borrower type", "chart_risk_weight_by_segment.png")
 
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    for name, color in [("Owner-occupied", navy), ("Buy-to-let, portfolio landlord", teal)]:
-        d = band[band.segment_name == name]
-        ax.plot(d.ltv_band.astype(str), d.rw_b31, marker="o", color=color, label=f"{name}: Basel 3.1")
+    fig, ax = plt.subplots(figsize=(7.2, 4))
     d = band.groupby("ltv_band", observed=True)[["rwa_crr", "balance"]].sum()
-    ax.plot(d.index.astype(str), d.rwa_crr / d.balance, marker="s", ls="--", color=grey, label="All loans: UK CRR")
-    ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}"); ax.set_xlabel("Loan-to-value band"); ax.set_ylabel("Risk weight")
-    ax.legend(frameon=False); ax.set_title("Risk weight by loan-to-value", loc="left", weight="bold")
-    fig.tight_layout(); fig.savefig(OUT / "chart_risk_weight_by_ltv.png", dpi=160); plt.close(fig)
+    ax.plot(d.index.astype(str), d.rwa_crr / d.balance, marker="s", ls="--", color=grey, label="UK CRR, all loans")
+    for name, color in [("Owner-occupied", navy), ("Buy-to-let, portfolio landlord", teal)]:
+        dd = band[band.segment_name == name]
+        ax.plot(dd.ltv_band.astype(str), dd.rw_b31, marker="o", color=color, label=f"Basel 3.1, {name.lower()}")
+    ax.yaxis.set_major_formatter(pct); ax.set_ylim(0.15, 0.55); ax.set_xlabel("Loan-to-value band"); ax.set_ylabel("Risk weight")
+    finish(fig, ax, "Risk weight by loan-to-value", "chart_risk_weight_by_ltv.png", ncol=1)
 
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    ax.bar(floor.year.astype(str), floor.irb_rwa / 1e6, color=grey, label="Modelled (IRB) RWA")
-    ax.bar(floor.year.astype(str), floor.add_on / 1e6, bottom=floor.irb_rwa / 1e6, color="#c8553d", label="Output floor add-on")
+    fig, ax = plt.subplots(figsize=(7.2, 4))
+    yrs = floor.year.astype(str)
+    ax.bar(yrs, floor.irb_rwa / 1e6, 0.55, color=grey, label="Modelled (IRB) RWA")
+    ax.bar(yrs, floor.add_on / 1e6, 0.55, bottom=floor.irb_rwa / 1e6, color=red, label="Added by the output floor")
     for i, r in floor.iterrows():
-        ax.text(i, r.reported_rwa / 1e6 + 6, f"£{r.reported_rwa/1e6:,.0f}m\n(floor {r.floor:.1%})", ha="center")
-    ax.set_ylabel("Mortgage RWA, £m"); ax.set_ylim(0, floor.reported_rwa.max() / 1e6 * 1.25); ax.legend(frameon=False, loc="upper left")
-    ax.set_title("If the book were on IRB: the output floor phases in", loc="left", weight="bold")
-    fig.tight_layout(); fig.savefig(OUT / "chart_output_floor.png", dpi=160); plt.close(fig)
+        ax.text(i, r.reported_rwa / 1e6 + 10, f"£{r.reported_rwa/1e6:,.0f}m", ha="center", weight="bold")
+        ax.text(i, r.irb_rwa / 2e6, f"floor\n{r.floor:.1%}", ha="center", va="center", color="white", fontsize=9)
+    ax.set_ylabel("Mortgage RWA, £m"); ax.set_ylim(0, floor.reported_rwa.max() / 1e6 * 1.15)
+    finish(fig, ax, "If the book were on internal models: the output floor phases in", "chart_output_floor.png")
 
-    fig, ax = plt.subplots(figsize=(7, 3.6))
-    lab = [f"{s:.0%}" for s in stress.house_price_shock]
+    fig, ax = plt.subplots(figsize=(7.2, 4))
+    lab = [f"{s:.0%}" if s else "No change" for s in stress.house_price_shock]
     ax.plot(lab, stress.cet1_crr, marker="s", ls="--", color=grey, label="UK CRR")
     ax.plot(lab, stress.cet1_b31, marker="o", color=navy, label="Basel 3.1")
-    ax.yaxis.set_major_formatter(lambda v, _: f"{v:.1%}"); ax.set_xlabel("House price change"); ax.set_ylabel("CET1 ratio")
-    ax.legend(frameon=False); ax.set_title("CET1 ratio under falling house prices", loc="left", weight="bold")
-    fig.tight_layout(); fig.savefig(OUT / "chart_house_price_stress.png", dpi=160); plt.close(fig)
+    for i, (u, v) in enumerate(zip(stress.cet1_crr, stress.cet1_b31)):
+        ax.annotate(f"{v:.1%}", (i, v), textcoords="offset points", xytext=(0, 8 if v >= u else -14), ha="center", fontsize=9, color=navy, weight="bold")
+        ax.annotate(f"{u:.1%}", (i, u), textcoords="offset points", xytext=(0, -14 if v >= u else 8), ha="center", fontsize=9, color="#6b7682")
+    ax.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}"); ax.set_ylim(0.13, 0.19)
+    ax.set_xlabel("Fall in house prices"); ax.set_ylabel("CET1 ratio")
+    finish(fig, ax, "CET1 ratio under falling house prices", "chart_house_price_stress.png")
 
 
 if __name__ == "__main__":
